@@ -1,0 +1,30 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  fonts:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - name: System packages
+        run: pacman -Syu --noconfirm --needed git just shellcheck fontconfig ttf-ibm-plex noto-fonts noto-fonts-cjk
+      - uses: actions/checkout@v5
+      - name: Fetch and verify the pinned fonts
+        run: just build
+      - name: Font matching with the rules installed
+        run: REQUIRE_ALL=1 tests/fontconfig.sh
+      - name: ShellCheck
+        run: shellcheck -x scripts/*.sh tests/*.sh
+      - name: Arch package
+        run: |
+          useradd -m builder
+          chown -R builder "$GITHUB_WORKSPACE"
+          su builder -c 'just package'
+          pacman -U --noconfirm build/package/*.pkg.tar.zst
+          test "$(fc-match -f '%{family[0]}' 'sans-serif:lang=ja')" = "Noto Sans CJK JP"
+          test "$(fc-match -f '%{family[0]}' 'Chakra Petch')" = "Chakra Petch"
+  reuse:
+    uses: ReikaDE/reika-epoch/.github/workflows/reuse.yml@main

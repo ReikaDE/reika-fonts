@@ -1,0 +1,87 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 ReikaDE contributors
+# SPDX-License-Identifier: MIT
+#
+# Checks font matching with this repository's fonts and rules installed the
+# way the package installs them: a private fontconfig root whose conf.d is
+# the system's plus our rule file, and whose font directories add build/fonts.
+# Nothing outside a temporary directory is changed.
+# Weights use fontconfig's names: its numeric scale is not CSS's (weight=600
+# would mean heavier than Black).
+# Checks that need IBM Plex are skipped when ttf-ibm-plex is not installed,
+# unless REQUIRE_ALL=1 (CI).
+# Usage: tests/fontconfig.sh [RULE-FILE-NAME]   (default: the packaged name)
+set -eu
+here=$(cd "$(dirname "$0")/.." && pwd)
+name=${1:-$(sed -n 's/^_conf=//p' "$here/packaging/arch/PKGBUILD")}
+system=${FONTCONFIG_SYSTEM_DIR:-/etc/fonts}
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/conf.d" "$tmp/cache"
+for f in "$system"/conf.d/*.conf; do
+  [ -e "$f" ] && ln -s "$(readlink -f "$f")" "$tmp/conf.d/$(basename "$f")"
+done
+ln -s "$here/fontconfig/reika-japanese.conf" "$tmp/conf.d/$name"
+cat > "$tmp/fonts.conf" <<CONF
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+<fontconfig>
+  <dir>/usr/share/fonts</dir>
+  <dir>$here/build/fonts</dir>
+  <cachedir>$tmp/cache</cachedir>
+  <include ignore_missing="yes">$tmp/conf.d</include>
+</fontconfig>
+CONF
+export FONTCONFIG_FILE="$tmp/fonts.conf" LC_ALL=C
+
+fail=0
+expect() { # pattern format expected
+  got=$(fc-match -f "$2" "$1")
+  if [ "$got" = "$3" ]; then
+    printf 'ok    %-34s %s\n' "$1" "$got"
+  else
+    printf 'FAIL  %-34s %s (expected %s)\n' "$1" "$got" "$3"
+    fail=1
+  fi
+}
+# First family in the sorted fallback list for a pattern.
+expect_first() {
+  got=$(fc-match -s "$1" family | head -n 1)
+  if [ "$got" = "$2" ]; then
+    printf 'ok    %-34s first fallback %s\n' "$1" "$got"
+  else
+    printf 'FAIL  %-34s first fallback %s (expected %s)\n' "$1" "$got" "$2"
+    fail=1
+  fi
+}
+
+# The design's families resolve to real fonts.
+expect 'Chakra Petch' '%{family[0]} %{style[0]}' 'Chakra Petch Regular'
+expect 'Chakra Petch:weight=medium' '%{family[0]} %{style[0]}' 'Chakra Petch Medium'
+expect 'Chakra Petch:weight=semibold' '%{family[0]} %{style[0]}' 'Chakra Petch SemiBold'
+if [ "${REQUIRE_ALL:-0}" = 1 ] || fc-list -q 'IBM Plex Mono'; then
+  expect 'IBM Plex Mono:weight=medium' '%{family[0]} %{style[0]}' 'IBM Plex Mono Medium'
+  expect 'IBM Plex Sans JP' '%{family[0]}' 'IBM Plex Sans JP'
+  expect 'IBM Plex Sans JP:weight=medium' '%{family[0]} %{style[0]}' 'IBM Plex Sans JP Medium'
+else
+  echo "SKIP  IBM Plex checks (ttf-ibm-plex is not installed)"
+fi
+expect 'Noto Sans JP' '%{family[0]}' 'Noto Sans CJK JP'
+expect 'Noto Sans JP:weight=medium' '%{family[0]} %{style[0]}' 'Noto Sans CJK JP Medium'
+# No SemiBold in Noto Sans CJK: the next heavier weight, as CSS matching does.
+expect 'Noto Sans JP:weight=semibold' '%{family[0]} %{style[0]}' 'Noto Sans CJK JP Bold'
+
+# Japanese text gets Japanese forms, through the design's stacks and the generics.
+expect_first 'Chakra Petch:lang=ja' 'Chakra Petch'
+expect 'Chakra Petch:lang=ja:charset=76f4' '%{family[0]}' 'Noto Sans CJK JP'
+expect 'sans-serif:lang=ja' '%{family[0]}' 'Noto Sans CJK JP'
+expect 'sans-serif:lang=ja-jp' '%{family[0]}' 'Noto Sans CJK JP'
+expect 'monospace:lang=ja' '%{family[0]}' 'Noto Sans Mono CJK JP'
+
+# Other languages are left alone.
+expect 'sans-serif:lang=en' '%{family[0]}' "$(env -u FONTCONFIG_FILE fc-match -f "%{family[0]}" sans-serif:lang=en)"
+expect 'sans-serif:lang=ko:charset=76f4' '%{family[0]}' 'Noto Sans CJK KR'
+
+[ $fail -eq 0 ] && echo "fontconfig: ok ($name)"
+exit $fail

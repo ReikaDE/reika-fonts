@@ -1,0 +1,56 @@
+# SPDX-FileCopyrightText: 2026 ReikaDE contributors
+# SPDX-License-Identifier: MIT
+#
+# Reika DE's interface fonts: Chakra Petch (not in Arch's repositories), the
+# fontconfig rules for Japanese text, and the distribution packages that
+# provide IBM Plex and Noto. Build from the repository root with `just package`.
+
+pkgname=reika-fonts
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Fonts and fontconfig rules for Reika DE (Chakra Petch, Japanese fallback)"
+arch=(any)
+url="https://github.com/ReikaDE/reika-fonts"
+license=(MIT OFL-1.1)
+depends=(fontconfig ttf-ibm-plex noto-fonts noto-fonts-cjk)
+# Same family name and different builds of the files; keep one copy installed.
+conflicts=(ttf-chakra-petch)
+
+# Chakra Petch from google/fonts (ofl/chakrapetch), pinned. The files there
+# carry the metrics fixes made after the 2018 release.
+_gf_commit=e774067705989f0bcb5e32eb0e8f76c24d679f92
+_gf_url="https://raw.githubusercontent.com/google/fonts/${_gf_commit}/ofl/chakrapetch"
+_styles=(Regular Italic Medium MediumItalic SemiBold SemiBoldItalic Bold BoldItalic
+         Light LightItalic ExtraLight ExtraLightItalic)
+_conf=41-reika-japanese.conf
+
+source=()
+for _s in "${_styles[@]}"; do
+  source+=("ChakraPetch-${_s}.ttf::${_gf_url}/ChakraPetch-${_s}.ttf")
+done
+source+=("ChakraPetch-OFL.txt::${_gf_url}/OFL.txt")
+sha256sums=('98fcd638baa5c81ff0316b7538ce330ee3b23b1302726de3526d5933a8ecf986'
+            '3aeea48f0ffab0d6ad8d3cd0cb9c0ceb98ecbcf363521ce56fceea51ecbb1d1f'
+            'd480f4f97405fac3600652e2e14fd0b14339031c0af4da11582994878f04d919'
+            '3a9185b6735897aeb38fdd132aae761a9092001c7615ac9e2238131bf9b099ed'
+            '45264de3204ddbd5fb3e14a2402acd5c630d16650ae5fc221d2c52da46a6734b'
+            '4e11c1bec71511bbea8a3bc3f4cebff479bb9681961d691a36f99e5234d8fe89'
+            '65fbf76d95651697275e19db4d717c0e95a789ddd3476478b05292104db278a0'
+            'bf012ce1894ffcf7d32d3e6548b90df7c40f30161b5cc295eb54ff61c21fab19'
+            '13a106a367b903fb509ed11e7c921589a0d42c22540510d3ca8f6c7343bef76b'
+            '67e426488e221d5d9e5a3b62a34b45f1f534dabd1078bdc77fcdfe43630cbee0'
+            '1bbaf8f6f9f32dcabb723071ae7fca72f5c66a106f2613f2bd9210722debec36'
+            'f927e3d4d9ac40165f30238079fa887056691ac3b3dd5c6a1f4b5e50c3320a88'
+            '13831d02389d917d22fcfa6c79f98f8acbf61d230add0e73a4d4dc5f3bfb9e56')
+
+package() {
+  # $startdir is packaging/arch; the rules come from the repository.
+  local repo="${startdir}/../.."
+  install -Dm644 -t "${pkgdir}/usr/share/fonts/reika" ChakraPetch-*.ttf
+  install -Dm644 ChakraPetch-OFL.txt "${pkgdir}/usr/share/licenses/${pkgname}/OFL-ChakraPetch.txt"
+  install -Dm644 "${repo}/LICENSES/MIT.txt" "${pkgdir}/usr/share/licenses/${pkgname}/MIT.txt"
+  install -Dm644 "${repo}/fontconfig/reika-japanese.conf" \
+    "${pkgdir}/usr/share/fontconfig/conf.avail/${_conf}"
+  install -d "${pkgdir}/usr/share/fontconfig/conf.default"
+  ln -s "../conf.avail/${_conf}" "${pkgdir}/usr/share/fontconfig/conf.default/${_conf}"
+}
