@@ -28,8 +28,10 @@ lint:
     shellcheck -x scripts/*.sh tests/*.sh
 
 # For distributions without a package: fonts and rules into $DESTDIR$PREFIX.
-# Enable the rule by linking it into /etc/fonts/conf.d.
+# Enable the rules by linking them into /etc/fonts/conf.d.
 install: build
     install -Dm644 -t "{{destdir}}{{prefix}}/share/fonts/reika" build/fonts/*.ttf
     install -Dm644 fontconfig/reika-japanese.conf \
         "{{destdir}}{{prefix}}/share/fontconfig/conf.avail/$(sed -n 's/^_conf=//p' packaging/arch/PKGBUILD)"
+    install -Dm644 fontconfig/reika-han.conf \
+        "{{destdir}}{{prefix}}/share/fontconfig/conf.avail/$(sed -n 's/^_han_conf=//p' packaging/arch/PKGBUILD)"
